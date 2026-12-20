@@ -5,7 +5,7 @@
 #   !name               → 必须**不**启用（防撞车）
 #   # 开头 / 空行        → 忽略
 #
-# RTL9617C 全套原生 PON/PE/QoS-v2 + frpc + zerotier
+# RTL9617C 全套原生 PON/PE/QoS-v2 + zerotier
 
 # ---------------------------------------------------------------
 # RTL9617C 原生 PON / PE 协处理器 / QoS-v2 硬件流控与 DPI
@@ -20,8 +20,6 @@ luci-app-rtl9617c-pe
 
 # ---------------------------------------------------------------
 # for-zhangbin 插件组合
-luci-app-frpc
-frpc
 luci-app-zerotier
 zerotier
 
@@ -50,17 +48,19 @@ uhttpd
 uhttpd-mod-ubus
 luci-mod-system
 luci-theme-argon
+luci-theme-vantage
+luci-i18n-vantage-theme-zh-cn
 luci-i18n-base-zh-cn
 luci-i18n-firewall-zh-cn
 luci-i18n-package-manager-zh-cn
 luci-compat
 luci-lua-runtime
 ucode-mod-lua
-!dnsmasq-full
+# dnsmasq-full 由 OpenClash 强制依赖；firewall4/nftables 路线配合 dnsmasq_full_nftset
+dnsmasq-full
+# firewall4 走 nftset，ipset 路线保持关闭
 !dnsmasq_full_ipset
-dnsmasq
 ip-full
-luci-i18n-frpc-zh-cn
 luci-i18n-zerotier-zh-cn
 luci-app-upnp
 luci-i18n-upnp-zh-cn
@@ -143,3 +143,17 @@ rtl9617c-iptv-msd
 # 状态页温度挂件（rtl9617c_toys feed）
 # ---------------------------------------------------------------
 luci-app-rtl9617c-status-temp
+
+# -----------------------------------------------------------------------------
+# 用户插件（2026-12-20）：OpenClash + Samba4 + Ksmbd
+# -----------------------------------------------------------------------------
+luci-app-openclash
+bash
+ruby
+ruby-yaml
+unzip
+samba4-server
+luci-app-samba4
+ksmbd-server
+luci-app-ksmbd
+kmod-fs-ksmbd

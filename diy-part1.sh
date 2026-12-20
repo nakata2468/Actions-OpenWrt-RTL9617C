@@ -7,7 +7,6 @@
 # 本仓库（Actions-OpenWrt-RTL9617C）用途：
 #   把 crysister/rtl9617c-immortalwrt（默认 master 分支，也兼容 lyq1996/rtl9617c-openwrt refactor）编成固件，内置常用插件组合：
 #     - RTL9617C 全套原生 PON / PE / QoS-v2 / FXS / WFO（来自 feeds/rtl9617c）
-#     - luci-app-frpc + frpc（官方 luci / packages feed）
 #     - luci-app-zerotier（官方 OpenWrt luci 缺此包，从 immortalwrt/luci 稀疏拉取）+ zerotier（官方 packages feed）
 #
 
@@ -253,7 +252,7 @@ fi
 ADD_ZEROTIER_LUCI=true  # luci-app-zerotier（若上游 feeds 已用 immortalwrt/luci 则自动跳过防撞车）
 
 ADD_PASSWALL2=false     # luci-app-passwall2
-ADD_OPENCLASH=false     # luci-app-openclash ⚠ 依赖 Ruby/Rust，编译极慢
+ADD_OPENCLASH=true      # luci-app-openclash（用户指定启用；依赖 Ruby，编译较慢）
 ADD_MOSDNS=false        # luci-app-mosdns
 ADD_LUCKY=false         # luci-app-lucky（DDNS + socat）
 
@@ -294,6 +293,37 @@ if [ "$ADD_ZEROTIER_LUCI" = "true" ]; then
 fi
 
 # ---------------------------------------------------------
+# 主题：luci-theme-vantage（用户指定；官方/immortalwrt luci feed 均无此主题）
+# 来源：kenzok8/openwrt-packages 稀疏拉取 luci-theme-vantage 单目录，
+#       避免把整个大 feed 拉进来引入大量重名包。
+# ⚠ 必须将 Makefile 里的 luci.mk include 改为 $(TOPDIR)/feeds/luci/luci.mk，
+#    否则放在 package/custom 下会找不到 luci.mk。
+# ---------------------------------------------------------
+ADD_VANTAGE=true
+if [ "$ADD_VANTAGE" = "true" ]; then
+  VT_TMP="$(mktemp -d)/vantage"
+  echo "--- sparse clone kenzok8/openwrt-packages luci-theme-vantage ---"
+  if git clone --depth 1 --filter=blob:none --sparse -b master https://github.com/kenzok8/openwrt-packages.git "$VT_TMP" 2>&1 | tail -3 \
+     && git -C "$VT_TMP" sparse-checkout set luci-theme-vantage \
+     && [ -f "$VT_TMP/luci-theme-vantage/Makefile" ]; then
+    rm -rf "$PKG_DIR/luci-theme-vantage"
+    cp -r "$VT_TMP/luci-theme-vantage" "$PKG_DIR/luci-theme-vantage"
+    sed -i 's|^include .*luci\.mk.*|include $(TOPDIR)/feeds/luci/luci.mk|' "$PKG_DIR/luci-theme-vantage/Makefile"
+    if ! grep -qF 'include $(TOPDIR)/feeds/luci/luci.mk' "$PKG_DIR/luci-theme-vantage/Makefile"; then
+      echo "::error::luci-theme-vantage Makefile 的 luci.mk 路径修正失败"
+      rm -rf "$VT_TMP"
+      exit 1
+    fi
+    echo "✅ 已就绪: luci-theme-vantage（luci.mk 路径已修正）"
+  else
+    echo "::error::luci-theme-vantage 拉取失败"
+    rm -rf "$VT_TMP"
+    exit 1
+  fi
+  rm -rf "$VT_TMP"
+fi
+
+# ---------------------------------------------------------
 # passwall2
 # ---------------------------------------------------------
 if [ "$ADD_PASSWALL2" = "true" ]; then
@@ -305,10 +335,19 @@ fi
 # openclash
 # ---------------------------------------------------------
 if [ "$ADD_OPENCLASH" = "true" ]; then
-  echo "::warning::OpenClash 会触发 Ruby/Rust 编译，耗时极长"
-  clone https://github.com/vernesong/OpenClash "$PKG_DIR/OpenClash" master
-  mv "$PKG_DIR/OpenClash/luci-app-openclash" "$PKG_DIR/luci-app-openclash" 2>/dev/null
+  echo "::warning::OpenClash 依赖 Ruby，编译耗时较长"
+  if ! clone https://github.com/vernesong/OpenClash "$PKG_DIR/OpenClash" master; then
+    echo "::error::OpenClash 源码拉取失败"
+    exit 1
+  fi
+  if [ ! -d "$PKG_DIR/OpenClash/luci-app-openclash" ]; then
+    echo "::error::OpenClash 源码结构变化：找不到 luci-app-openclash 目录"
+    exit 1
+  fi
+  rm -rf "$PKG_DIR/luci-app-openclash"
+  mv "$PKG_DIR/OpenClash/luci-app-openclash" "$PKG_DIR/luci-app-openclash"
   rm -rf "$PKG_DIR/OpenClash"
+  echo "✅ 已就绪: luci-app-openclash"
 fi
 
 # ---------------------------------------------------------
@@ -344,6 +383,11 @@ if [ "$USES_IMMORTAL_LUCI" != "true" ]; then
     echo "::error::luci-app-zerotier 未拉到"
     exit 1
   fi
+fi
+# vantage 主题来自外部源，与 luci feed 来源无关，校验必须无条件执行
+if [ "$ADD_VANTAGE" = "true" ] && [ ! -f "$PKG_DIR/luci-theme-vantage/Makefile" ]; then
+  echo "::error::luci-theme-vantage 未拉到"
+  exit 1
 fi
 
 echo "=========================================="
