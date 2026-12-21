@@ -12,6 +12,49 @@
 
 set -o pipefail
 
+# ---------------------------------------------------------
+# 修复 apk update 报错：注释掉不存在的自定义 feed 源（幂等）
+# 上游 uci-defaults/98-rtl9617c-apk-distfeeds 只注释了 rtl9617c / video，
+# 但本固件额外引入的 fttr / fttr_core / rtl9617c_toys 三个 feed 的包已静态
+# 编进固件镜像，官方 snapshots 服务器并未发布它们的 packages.adb（404）。
+# 不注释的话，开机后 `apk update` 会因这三个源报 "wget exited with error 8"。
+# 这里覆盖生成该 uci-defaults 脚本，在原有规则基础上补三条。
+# ---------------------------------------------------------
+DISTFEEDS_UCI="target/linux/rtl9617c/base-files/etc/uci-defaults/98-rtl9617c-apk-distfeeds"
+if [ -f "$DISTFEEDS_UCI" ]; then
+  python3 - "$DISTFEEDS_UCI" <<'PY'
+import sys
+p = sys.argv[1]
+content = r"""#!/bin/sh
+
+distfeeds="/etc/apk/repositories.d/distfeeds.list"
+
+if [ -f "$distfeeds" ]; then
+	sed -i \
+		-e 's|^\(http://.*/targets/rtl9617c/.*packages\.adb\)$|# \1|' \
+		-e 's|^\(https://.*/targets/rtl9617c/.*packages\.adb\)$|# \1|' \
+		-e 's|^\(http://.*/packages/[^/]*/rtl9617c/packages\.adb\)$|# \1|' \
+		-e 's|^\(https://.*/packages/[^/]*/rtl9617c/packages\.adb\)$|# \1|' \
+		-e 's|^\(http://.*/packages/[^/]*/video/packages\.adb\)$|# \1|' \
+		-e 's|^\(https://.*/packages/[^/]*/video/packages\.adb\)$|# \1|' \
+		-e 's|^\(http://.*/packages/[^/]*/fttr/packages\.adb\)$|# \1|' \
+		-e 's|^\(https://.*/packages/[^/]*/fttr/packages\.adb\)$|# \1|' \
+		-e 's|^\(http://.*/packages/[^/]*/fttr_core/packages\.adb\)$|# \1|' \
+		-e 's|^\(https://.*/packages/[^/]*/fttr_core/packages\.adb\)$|# \1|' \
+		-e 's|^\(http://.*/packages/[^/]*/rtl9617c_toys/packages\.adb\)$|# \1|' \
+		-e 's|^\(https://.*/packages/[^/]*/rtl9617c_toys/packages\.adb\)$|# \1|' \
+		"$distfeeds"
+fi
+
+exit 0
+"""
+open(p, "w", encoding="utf-8", newline="\n").write(content)
+print("OK: uci-defaults 已补齐 fttr/fttr_core/rtl9617c_toys 源注释规则")
+PY
+else
+  echo "::warning::未找到 $DISTFEEDS_UCI，跳过 apk 源修复"
+fi
+
 echo "=========================================="
 echo "拉取可选插件 (diy-part1.sh - RTL9617C)"
 echo "=========================================="

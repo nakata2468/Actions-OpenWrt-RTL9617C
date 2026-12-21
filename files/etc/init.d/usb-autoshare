@@ -1,0 +1,19 @@
+#!/bin/sh /etc/rc.common
+# 开机时补做外置磁盘自动挂载与共享（覆盖开机前已插入磁盘的场景）
+# 热插拔场景由 /etc/hotplug.d/block/40-usb-autoshare 负责
+
+START=99
+USE_PROCD=0
+
+start() {
+	[ -x /sbin/usb-autoshare ] || return 0
+	# 等待存储子系统与 blkid 就绪
+	(
+		sleep 8
+		/sbin/usb-autoshare
+	) >/dev/null 2>&1 &
+}
+
+boot() {
+	start
+}

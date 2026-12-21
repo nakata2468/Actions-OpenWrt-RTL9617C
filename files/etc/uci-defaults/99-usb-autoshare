@@ -1,0 +1,36 @@
+#!/bin/sh
+# 首次开机初始化：
+#   1. 关闭 blockd 的匿名自动挂载(anon_mount)，避免它先用默认参数(无 UTF8/ads=0)
+#      把外置盘挂到 /mnt/sda1，与 usb-autoshare 的按参数挂载冲突。
+#      diskman 的手动挂载/格式化功能不受影响。
+#   2. 预置 ksmbd 共享段指向 /mnt/usb（幂等，脚本运行时也会确保）
+#   3. 启用 usb-autoshare 与 ksmbd 开机自启
+# uci-defaults 只在首次开机执行一次。
+
+# --- 关闭 blockd 匿名自动挂载 ---
+if [ -f /etc/config/fstab ]; then
+	uci -q set fstab.@global[0].anon_mount='0' >/dev/null 2>&1
+	uci -q set fstab.@global[0].auto_mount='0' >/dev/null 2>&1
+	uci -q commit fstab >/dev/null 2>&1
+fi
+
+# --- 预置 ksmbd 共享段 ---
+if ! uci -q get ksmbd.usbshare >/dev/null 2>&1; then
+	uci add ksmbd share >/dev/null
+	uci rename ksmbd.@share[-1]='usbshare' >/dev/null
+	uci set ksmbd.usbshare.name='USB'
+	uci set ksmbd.usbshare.path='/mnt/usb'
+	uci set ksmbd.usbshare.read_only='no'
+	uci set ksmbd.usbshare.guest_ok='yes'
+	uci set ksmbd.usbshare.force_root='1'
+	uci set ksmbd.usbshare.browseable='yes'
+	uci set ksmbd.usbshare.create_mask='0666'
+	uci set ksmbd.usbshare.dir_mask='0777'
+	uci -q commit ksmbd >/dev/null 2>&1
+fi
+
+# --- 开机自启 ---
+/etc/init.d/usb-autoshare enable >/dev/null 2>&1
+/etc/init.d/ksmbd enable >/dev/null 2>&1
+
+exit 0

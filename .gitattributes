@@ -1,0 +1,5 @@
+# shell 脚本与 UCI 配置必须保持 LF，否则固件内 busybox ash 会报 '\r: not found'
+# 强制这些路径在所有平台 checkout 时都不做 CRLF 转换
+files/** text eol=lf
+diy-part1.sh text eol=lf
+diy-part2.sh text eol=lf

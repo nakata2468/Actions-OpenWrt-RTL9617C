@@ -145,15 +145,40 @@ rtl9617c-iptv-msd
 luci-app-rtl9617c-status-temp
 
 # -----------------------------------------------------------------------------
-# 用户插件（2026-12-20）：OpenClash + Samba4 + Ksmbd
+# 用户插件（2026-12-20）：OpenClash + Ksmbd（Samba4 仅保留依赖库）
 # -----------------------------------------------------------------------------
 luci-app-openclash
 bash
 ruby
 ruby-yaml
 unzip
-samba4-server
-luci-app-samba4
 ksmbd-server
 luci-app-ksmbd
 kmod-fs-ksmbd
+# 防撞车：samba4 服务端与 LuCI 本次不编入（依赖库 samba4-libs 保留）
+!samba4-server
+!luci-app-samba4
+samba4-libs
+
+# -----------------------------------------------------------------------------
+# USB 外置硬盘：全文件系统驱动 + diskman（2026-12-21）
+# -----------------------------------------------------------------------------
+kmod-fs-ntfs3
+kmod-fs-exfat
+kmod-fs-vfat
+kmod-fs-msdos
+kmod-fs-ext4
+kmod-fs-cifs
+kmod-nls-cp936
+kmod-nls-cp950
+kmod-nls-cp932
+kmod-nls-utf8
+luci-app-diskman
+block-mount
+blkid
+e2fsprogs
+parted
+dosfstools
+smartmontools
+exfat-mkfs
+exfat-fsck

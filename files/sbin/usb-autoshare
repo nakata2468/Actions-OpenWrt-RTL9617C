@@ -1,0 +1,153 @@
+#!/bin/sh
+# usb-autoshare - 外置磁盘插入后自动挂载并通过 ksmbd 共享
+#
+# 功能：
+#   1. 扫描已接入的 USB/存储分区（NTFS/exFAT/FAT32/ext4）
+#   2. 挂载到固定挂载点 /mnt/usb
+#      - NTFS 使用内核 ntfs3 驱动，挂载参数含 iocharset=utf8 + ads=0
+#        (iocharset=utf8 保证中文目录/文件名正常识别；ads=0 禁用 NTFS 备用数据流)
+#        ads=0 若内核不支持则自动回退，不会影响挂载
+#      - 若分区已被 blockd 用默认参数挂到别处，会先卸载再按上述参数重挂
+#   3. 幂等配置 ksmbd 共享段（force_root 绕过文件权限、guest_ok 免密访问）
+#   4. 重启 ksmbd 使共享生效
+#
+# 由热插拔脚本 /etc/hotplug.d/block/40-usb-autoshare 与开机脚本调用。
+
+MOUNT_POINT="/mnt/usb"
+SHARE_NAME="USB"
+LOG_TAG="usb-autoshare"
+
+log() { logger -t "$LOG_TAG" "$*"; }
+
+# 找出第一个受支持文件系统的分区（不论是否已挂载）
+# 输出格式: "<设备路径>|<fstype>"
+find_partition() {
+	local dev fstype
+	for dev in /dev/sd*[0-9] /dev/usb*[0-9] /dev/mmcblk*p[0-9]; do
+		[ -b "$dev" ] || continue
+		fstype="$(blkid -o value -s TYPE "$dev" 2>/dev/null)"
+		[ -z "$fstype" ] && continue
+		case "$fstype" in
+			ntfs|exfat|vfat|fat|ext4|ext3|ext2|f2fs)
+				echo "$dev|$fstype"
+				return 0
+				;;
+		esac
+	done
+	return 1
+}
+
+# 查询设备当前挂载点（若未挂载返回空）
+get_mount_point() {
+	awk -v d="$1" '$1 == d { print $2; exit }' /proc/mounts
+}
+
+# 按文件系统类型挂载，返回 0 表示成功
+mount_partition() {
+	local dev="$1" fstype="$2"
+	mkdir -p "$MOUNT_POINT"
+
+	# 若已挂载到目标点，视为成功
+	if mountpoint -q "$MOUNT_POINT" 2>/dev/null; then
+		return 0
+	fi
+
+	# 若该分区被挂到别处（如 blockd 默认挂载），先卸载以便按指定参数重挂
+	local cur
+	cur="$(get_mount_point "$dev")"
+	if [ -n "$cur" ]; then
+		umount "$dev" >/dev/null 2>&1 || {
+			log "WARN: could not unmount $dev from $cur"
+			return 1
+		}
+	fi
+
+	case "$fstype" in
+		ntfs)
+			# 用户要求：UTF8 挂载 + ads=0。
+			# 三级容错：ads=0 -> noads -> 不带 ads，确保不同内核版本都能挂载成功。
+			if mount -t ntfs3 -o "rw,noatime,iocharset=utf8,ads=0,force,umask=000" "$dev" "$MOUNT_POINT" 2>/dev/null; then
+				log "mounted $dev as ntfs3 (iocharset=utf8,ads=0)"
+			elif mount -t ntfs3 -o "rw,noatime,iocharset=utf8,noads,force,umask=000" "$dev" "$MOUNT_POINT" 2>/dev/null; then
+				log "mounted $dev as ntfs3 (iocharset=utf8,noads)"
+			elif mount -t ntfs3 -o "rw,noatime,iocharset=utf8,force,umask=000" "$dev" "$MOUNT_POINT" 2>/dev/null; then
+				log "mounted $dev as ntfs3 (iocharset=utf8)"
+			else
+				log "ERROR: failed to mount NTFS partition $dev"
+				return 1
+			fi
+			;;
+		exfat)
+			if mount -t exfat -o "rw,noatime,iocharset=utf8,umask=000" "$dev" "$MOUNT_POINT" 2>/dev/null; then
+				log "mounted $dev as exfat (iocharset=utf8)"
+			else
+				log "ERROR: failed to mount exFAT partition $dev"
+				return 1
+			fi
+			;;
+		vfat|fat)
+			if mount -t vfat -o "rw,noatime,iocharset=utf8,umask=000" "$dev" "$MOUNT_POINT" 2>/dev/null; then
+				log "mounted $dev as vfat (iocharset=utf8)"
+			else
+				log "ERROR: failed to mount FAT partition $dev"
+				return 1
+			fi
+			;;
+		ext4|ext3|ext2|f2fs)
+			if mount -t "$fstype" -o "rw,noatime" "$dev" "$MOUNT_POINT" 2>/dev/null; then
+				log "mounted $dev as $fstype"
+			else
+				log "ERROR: failed to mount $fstype partition $dev"
+				return 1
+			fi
+			;;
+		*)
+			log "unsupported filesystem: $fstype"
+			return 1
+			;;
+	esac
+	return 0
+}
+
+# 幂等配置 ksmbd 共享段，指向 /mnt/usb
+setup_ksmbd_share() {
+	if uci -q get ksmbd.usbshare >/dev/null 2>&1; then
+		uci set ksmbd.usbshare.path="$MOUNT_POINT"
+	else
+		uci add ksmbd share >/dev/null
+		uci rename ksmbd.@share[-1]='usbshare' >/dev/null
+		uci set ksmbd.usbshare.name="$SHARE_NAME"
+		uci set ksmbd.usbshare.path="$MOUNT_POINT"
+		uci set ksmbd.usbshare.read_only='no'
+		uci set ksmbd.usbshare.guest_ok='yes'
+		uci set ksmbd.usbshare.force_root='1'
+		uci set ksmbd.usbshare.browseable='yes'
+		uci set ksmbd.usbshare.create_mask='0666'
+		uci set ksmbd.usbshare.dir_mask='0777'
+	fi
+	uci commit ksmbd
+	/etc/init.d/ksmbd enable >/dev/null 2>&1
+	/etc/init.d/ksmbd restart >/dev/null 2>&1
+	log "ksmbd share '$SHARE_NAME' -> $MOUNT_POINT configured"
+}
+
+main() {
+	# 目标点已挂载：直接确保共享配置存在
+	if mountpoint -q "$MOUNT_POINT" 2>/dev/null; then
+		setup_ksmbd_share
+		return 0
+	fi
+
+	local info dev fstype
+	if ! info="$(find_partition)"; then
+		log "no supported partition found"
+		return 0
+	fi
+	dev="${info%%|*}"
+	fstype="${info##*|}"
+
+	mount_partition "$dev" "$fstype" || return 1
+	setup_ksmbd_share
+}
+
+main "$@"

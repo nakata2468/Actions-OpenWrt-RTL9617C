@@ -1,0 +1,19 @@
+#!/bin/sh
+# 块设备插入(add)/移除(remove)时触发外置磁盘自动挂载与共享
+# 事件刚触发时 blkid 信息可能尚未就绪，故延迟后执行核心脚本
+
+[ "$ACTION" = "add" ] || exit 0
+
+# 只处理磁盘分区类设备，忽略 loop/ram 等
+case "$DEVNAME" in
+	sd*|usb*|mmcblk*|ubiblock*) ;;
+	*) exit 0 ;;
+esac
+
+# 等待 udev/blkid 信息就绪（后台执行，避免阻塞 hotplug 队列）
+(
+	sleep 3
+	/sbin/usb-autoshare
+) >/dev/null 2>&1 &
+
+exit 0
