@@ -1,0 +1,5 @@
+# add your custom package feeds here
+#
+# http://www.example.com/path/to/files/packages.adb
+# Vantage 官方签名源（主题/仪表盘/扩展包随固件编译，此源供 updater 扩展包与后续 apk add 使用）
+https://anothadev.github.io/luci-theme-vantage/25.12/packages.adb

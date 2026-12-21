@@ -50,6 +50,13 @@ luci-mod-system
 luci-theme-argon
 luci-theme-vantage
 luci-i18n-vantage-theme-zh-cn
+# Vantage 全套（2026-12-21）：仪表盘 + 4 个可选扩展
+luci-app-vantage
+luci-i18n-vantage-zh-cn
+luci-app-vantage-aps
+luci-app-vantage-traffic
+luci-app-vantage-tailscale
+luci-app-vantage-updater
 luci-i18n-base-zh-cn
 luci-i18n-firewall-zh-cn
 luci-i18n-package-manager-zh-cn
@@ -114,6 +121,18 @@ nftables-json
 !luci-app-dockerman
 !luci-i18n-dockerman-zh-cn
 !docker-compose
+# Docker 依赖（2026-12-21）：预编译依赖，本体仍禁用（上面的 ! 禁令）
+containerd
+runc
+tini
+libseccomp
+iptables-mod-extra
+kmod-veth
+kmod-ipt-nat
+kmod-ipt-physdev
+kmod-nf-ipvs
+kmod-ipt-nat6
+kmod-br-netfilter
 openwrt-keyring
 ca-bundle
 libatomic

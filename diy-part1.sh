@@ -336,30 +336,41 @@ if [ "$ADD_ZEROTIER_LUCI" = "true" ]; then
 fi
 
 # ---------------------------------------------------------
-# 主题：luci-theme-vantage（用户指定；官方/immortalwrt luci feed 均无此主题）
-# 来源：kenzok8/openwrt-packages 稀疏拉取 luci-theme-vantage 单目录，
-#       避免把整个大 feed 拉进来引入大量重名包。
-# ⚠ 必须将 Makefile 里的 luci.mk include 改为 $(TOPDIR)/feeds/luci/luci.mk，
-#    否则放在 package/custom 下会找不到 luci.mk。
+# Vantage 全套（用户指定，2026-12-21 升级）：
+#   作者 anothaDev 官方仓库一次拉全 6 个包 —— 主题 + 实时仪表盘 + 4 个可选扩展：
+#     luci-theme-vantage        主题外壳
+#     luci-app-vantage          实时仪表盘（admin/dashboard 落地页、流动网络图）
+#     luci-app-vantage-aps      多 AP 展示（SSH 配对）
+#     luci-app-vantage-traffic  按设备流量（实验性）
+#     luci-app-vantage-tailscale Tailscale 状态磁贴（只读，不装 tailscale）
+#     luci-app-vantage-updater  LuCI 内从签名源升级 Vantage 包
+# 之前从 kenzok8 源只拉了主题，缺仪表盘；改用官方仓库保证主题与 app 同版本 1.4.1。
+# 官方 Makefile 的 include 是智能判断（若在 luci 树内用 ../../luci.mk，
+# 否则用 $(TOPDIR)/feeds/luci/luci.mk），放在 package/custom 下自动走后者，无需改写。
 # ---------------------------------------------------------
 ADD_VANTAGE=true
+VANTAGE_PKGS="luci-theme-vantage luci-app-vantage luci-app-vantage-aps luci-app-vantage-traffic luci-app-vantage-tailscale luci-app-vantage-updater"
 if [ "$ADD_VANTAGE" = "true" ]; then
   VT_TMP="$(mktemp -d)/vantage"
-  echo "--- sparse clone kenzok8/openwrt-packages luci-theme-vantage ---"
-  if git clone --depth 1 --filter=blob:none --sparse -b master https://github.com/kenzok8/openwrt-packages.git "$VT_TMP" 2>&1 | tail -3 \
-     && git -C "$VT_TMP" sparse-checkout set luci-theme-vantage \
-     && [ -f "$VT_TMP/luci-theme-vantage/Makefile" ]; then
-    rm -rf "$PKG_DIR/luci-theme-vantage"
-    cp -r "$VT_TMP/luci-theme-vantage" "$PKG_DIR/luci-theme-vantage"
-    sed -i 's|^include .*luci\.mk.*|include $(TOPDIR)/feeds/luci/luci.mk|' "$PKG_DIR/luci-theme-vantage/Makefile"
-    if ! grep -qF 'include $(TOPDIR)/feeds/luci/luci.mk' "$PKG_DIR/luci-theme-vantage/Makefile"; then
-      echo "::error::luci-theme-vantage Makefile 的 luci.mk 路径修正失败"
+  echo "--- sparse clone anothaDev/luci-theme-vantage (6 packages) ---"
+  if git clone --depth 1 --filter=blob:none --sparse -b main https://github.com/anothaDev/luci-theme-vantage.git "$VT_TMP" 2>&1 | tail -3 \
+     && git -C "$VT_TMP" sparse-checkout set $VANTAGE_PKGS; then
+    missing=""
+    for p in $VANTAGE_PKGS; do
+      [ -f "$VT_TMP/$p/Makefile" ] || missing="$missing $p"
+    done
+    if [ -n "$missing" ]; then
+      echo "::error::Vantage 源码结构变化，缺少包:$missing"
       rm -rf "$VT_TMP"
       exit 1
     fi
-    echo "✅ 已就绪: luci-theme-vantage（luci.mk 路径已修正）"
+    for p in $VANTAGE_PKGS; do
+      rm -rf "$PKG_DIR/$p"
+      cp -r "$VT_TMP/$p" "$PKG_DIR/$p"
+      echo "✅ 已就绪: $p"
+    done
   else
-    echo "::error::luci-theme-vantage 拉取失败"
+    echo "::error::anothaDev/luci-theme-vantage 拉取失败"
     rm -rf "$VT_TMP"
     exit 1
   fi
@@ -427,10 +438,14 @@ if [ "$USES_IMMORTAL_LUCI" != "true" ]; then
     exit 1
   fi
 fi
-# vantage 主题来自外部源，与 luci feed 来源无关，校验必须无条件执行
-if [ "$ADD_VANTAGE" = "true" ] && [ ! -f "$PKG_DIR/luci-theme-vantage/Makefile" ]; then
-  echo "::error::luci-theme-vantage 未拉到"
-  exit 1
+# Vantage 全套来自外部源，与 luci feed 来源无关，校验必须无条件执行
+if [ "$ADD_VANTAGE" = "true" ]; then
+  for p in $VANTAGE_PKGS; do
+    if [ ! -f "$PKG_DIR/$p/Makefile" ]; then
+      echo "::error::$p 未拉到"
+      exit 1
+    fi
+  done
 fi
 
 echo "=========================================="

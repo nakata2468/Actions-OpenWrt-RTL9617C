@@ -264,7 +264,10 @@ jobs:
           done < configs/release.config
         fi
 
-        [ -e files ] && mv files openwrt/files
+        # 源码树 rtl9617c-immortalwrt 自带 files/ 目录（www/iptv.m3u8），
+        # 直接 mv 会因目标已存在而嵌套成 openwrt/files/files/，
+        # 导致自定义脚本编译后进固件的 /files/ 而非 /sbin、/etc。改为合并内容。
+        [ -d files ] && { mkdir -p openwrt/files; cp -a files/. openwrt/files/; }
         chmod +x "$DIY_P2_SH"
         cd openwrt
         "$GITHUB_WORKSPACE/$DIY_P2_SH"

@@ -56,7 +56,9 @@ mount_partition() {
 	local cur
 	cur="$(get_mount_point "$dev")"
 	if [ -n "$cur" ]; then
-		umount "$dev" >/dev/null 2>&1 || {
+		# 普通 umount 常因进程占用报 target is busy (rc=32)，
+		# 回退到 lazy umount（-l）确保能按指定参数重挂到 /mnt/usb。
+		umount "$dev" >/dev/null 2>&1 || umount -l "$cur" >/dev/null 2>&1 || {
 			log "WARN: could not unmount $dev from $cur"
 			return 1
 		}
