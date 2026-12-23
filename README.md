@@ -48,7 +48,7 @@
 
 ## 支持机型表
 
-均采用 `rtl9617c/generic` + `PER_DEVICE_ROOTFS=y`，构建系统会按机型自动合入 `target/linux/rtl9617c/image/Makefile` 中定义的专属驱动包：
+均采用 `<target>/generic` + `PER_DEVICE_ROOTFS=y`（2026-12-22 起默认源码 `crysister/rtl9617c-immortalwrt` 的 target 已更名为 `taurus`，`lyq1996`/`fork` 仍为 `rtl9617c`，构建时自动识别），构建系统会按机型自动合入 `target/linux/<target>/image/Makefile` 中定义的专属驱动包：
 
 | `profile` | 型号 | 硬件与专属包说明 |
 |---|---|---|

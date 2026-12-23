@@ -20,7 +20,12 @@ set -o pipefail
 # 不注释的话，开机后 `apk update` 会因这三个源报 "wget exited with error 8"。
 # 这里覆盖生成该 uci-defaults 脚本，在原有规则基础上补三条。
 # ---------------------------------------------------------
-DISTFEEDS_UCI="target/linux/rtl9617c/base-files/etc/uci-defaults/98-rtl9617c-apk-distfeeds"
+# 2026-12-22 起 crysister 上游 target 更名为 taurus，lyq1996/fork 仍为 rtl9617c：按源码树自动识别
+TARGET_DIR="target/linux/rtl9617c"
+if [ -d "target/linux/taurus" ]; then
+  TARGET_DIR="target/linux/taurus"
+fi
+DISTFEEDS_UCI="${TARGET_DIR}/base-files/etc/uci-defaults/98-rtl9617c-apk-distfeeds"
 if [ -f "$DISTFEEDS_UCI" ]; then
   python3 - "$DISTFEEDS_UCI" <<'PY'
 import sys
@@ -33,8 +38,12 @@ if [ -f "$distfeeds" ]; then
 	sed -i \
 		-e 's|^\(http://.*/targets/rtl9617c/.*packages\.adb\)$|# \1|' \
 		-e 's|^\(https://.*/targets/rtl9617c/.*packages\.adb\)$|# \1|' \
+		-e 's|^\(http://.*/targets/taurus/.*packages\.adb\)$|# \1|' \
+		-e 's|^\(https://.*/targets/taurus/.*packages\.adb\)$|# \1|' \
 		-e 's|^\(http://.*/packages/[^/]*/rtl9617c/packages\.adb\)$|# \1|' \
 		-e 's|^\(https://.*/packages/[^/]*/rtl9617c/packages\.adb\)$|# \1|' \
+		-e 's|^\(http://.*/packages/[^/]*/taurus/packages\.adb\)$|# \1|' \
+		-e 's|^\(https://.*/packages/[^/]*/taurus/packages\.adb\)$|# \1|' \
 		-e 's|^\(http://.*/packages/[^/]*/video/packages\.adb\)$|# \1|' \
 		-e 's|^\(https://.*/packages/[^/]*/video/packages\.adb\)$|# \1|' \
 		-e 's|^\(http://.*/packages/[^/]*/fttr/packages\.adb\)$|# \1|' \
@@ -62,7 +71,7 @@ echo "=========================================="
 # 修复 crysister/rtl9617c-immortalwrt 上游 image/Makefile 中的包名拼写错误：
 # net/conntrack-tools 只产出 conntrack / conntrackd，没有名为 conntrack-tools 的包，
 # 在 PER_DEVICE_ROOTFS=y 下会导致最后 apk 组装 rootfs 报 "conntrack-tools (no such package)"。
-IMG_MK="target/linux/rtl9617c/image/Makefile"
+IMG_MK="${TARGET_DIR}/image/Makefile"
 if [ -f "$IMG_MK" ] && grep -qw 'conntrack-tools' "$IMG_MK"; then
   sed -i 's/\bconntrack-tools\b/conntrack/g' "$IMG_MK"
   echo "✅ 已修正 $IMG_MK 中的 conntrack-tools -> conntrack"
